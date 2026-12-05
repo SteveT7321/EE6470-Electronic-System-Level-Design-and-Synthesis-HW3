@@ -34,16 +34,16 @@ LIB_DIRS = -L.
 LIB_DIRS += -L$(SYSTEMC_HOME)/$(SYSTEMC_LIB)
 
 ### Definitions ###
-executives=sobel
+executives=mmfilter
 output=out.bmp
-sources= main.cpp Testbench.cpp SobelFilter.cpp System.cpp
+sources= main.cpp Testbench.cpp Filter.cpp System.cpp
 objects= $(subst .cpp,.o,$(sources))
 dependencies= $(subst .cpp,.d,$(sources))
 	
 ### what to do? ###
-all: sobel
+all: mmfilter
 
-sobel: $(objects)
+mmfilter: $(objects)
 	$(CXX) $(LDFLAGS) $(LIB_DIRS) $(objects) -o $@ $(LINKER_ERROR) $(LDLIBS) 
 
 $(objects):%.o:%.cpp
@@ -52,13 +52,13 @@ $(objects):%.o:%.cpp
 -include $(sources:.cpp=.d)
 
 ### phony ###
-run: sobel
-	./sobel lena_std_short.bmp out.bmp
+run: mmfilter
+	./mmfilter lena_std_short_noise.bmp out.bmp
 
 ${output}: run
 
 check: ${output}
-	diff ${output} golden/lena_std_short_sobel.bmp
+	diff -s ${output} ../golden/lena_std_short_noise_golden.bmp
 
 clean: 
 	rm -f $(executives) $(objects) $(dependencies) $(COMPILER_ERROR) $(LINKER_ERROR) ${output}

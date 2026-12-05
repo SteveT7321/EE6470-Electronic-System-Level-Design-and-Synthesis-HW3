@@ -55,7 +55,7 @@ define_hls_config Filter BASIC
 define_hls_config Filter DPA       --dpopt_auto=op,expr
 
 set IMAGE_DIR           ".."
-set IN_FILE_NAME        "${IMAGE_DIR}/lena_std_short.bmp"
+set IN_FILE_NAME        "${IMAGE_DIR}/lena_std_short_noise.bmp"
 set OUT_FILE_NAME				"out.bmp"
 
 ### 5. Define simulation configuration for each HLS configuration

@@ -3,7 +3,9 @@
 using namespace std;
 
 #include "Testbench.h"
-#include <esc.h> 
+#ifndef NATIVE_SYSTEMC
+#include <esc.h>
+#endif
 
 unsigned char header[54] = {
     0x42,          // identity : B
@@ -35,13 +37,13 @@ Testbench::Testbench(sc_module_name n) : sc_module(n), output_rgb_raw_data_offse
 }
 
 Testbench::~Testbench() {
-	//cout<< "Max txn time = " << max_txn_time << endl;
-	//cout<< "Min txn time = " << min_txn_time << endl;
-	//cout<< "Avg txn time = " << total_txn_time/n_txn << endl;
-	cout << "Total run time = " << total_run_time << endl;
-  cout << "Throught = " << throughput << " outputs/clock" << endl;
-  cout << "Average latency = " << avg_latency << " clocks/output" << endl;
- }
+  cout << "Total run time = " << total_run_time << endl;
+  cout << "Outputs = " << n_output << ", clock cycles = " << total_cycles
+       << endl;
+  cout << "Throughput = " << throughput << " outputs/clock" << endl;
+  cout << "Average latency = " << avg_latency
+       << " clocks (last input of a pixel -> its output)" << endl;
+}
 
 int Testbench::read_bmp(string infile_name) {
   FILE *fp_s = NULL; // source file handler
@@ -130,137 +132,85 @@ int Testbench::write_bmp(string outfile_name) {
   return 0;
 }
 
+// Pixel (x, y) of the source image, or 0 outside the image (zero padding)
+sc_dt::sc_uint<24> Testbench::get_pixel(int x, int y) {
+  sc_dt::sc_uint<24> rgb = 0;
+  if (x >= 0 && x < (int)width && y >= 0 && y < (int)height) {
+    unsigned char *p = source_bitmap + bytes_per_pixel * (width * y + x);
+    rgb.range(7, 0) = p[2];   // R
+    rgb.range(15, 8) = p[1];  // G
+    rgb.range(23, 16) = p[0]; // B
+  }
+  return rgb;
+}
+
+// For every output row y the testbench streams the columns x = -2 .. W+1 of
+// the 5-row band y-2 .. y+2, one column (5 pixels, top to bottom) after the
+// other.  Bit 24 marks the first pixel of a row so the filter can restart its
+// column counter.  Each output needs 5 new pixels instead of 25.
 void Testbench::feed_rgb() {
-  unsigned int x, y, i, v, u; // for loop counter
-  unsigned char R, G, B, flag;      // color of R, G, B and flag
-  int adjustX, adjustY, xBound, yBound;
-	n_txn = 0;
-	max_txn_time = SC_ZERO_TIME;
-	min_txn_time = SC_ZERO_TIME;
-	total_txn_time = SC_ZERO_TIME;
-
+  const int bound = WIN / 2;
 #ifndef NATIVE_SYSTEMC
-	o_rgb.reset();
+  o_rgb.reset();
 #endif
-	o_rst.write(false);
-	wait(5);
-	o_rst.write(true);
-	wait(1);
-	total_start_time = sc_time_stamp();
-  for (y = 0; y != height; ++y) {
-    for (x = 0; x != width; ++x) {
-      //cout << "x: " << x << ", y: " << y << endl;
-      feed_time = sc_time_stamp();
-      adjustX = (MASK_X % 2) ? 1 : 0; // 1
-      adjustY = (MASK_Y % 2) ? 1 : 0; // 1
-      xBound = MASK_X / 2;            // 1
-      yBound = MASK_Y / 2;            // 1
-
-      if (x==0){
-        flag = 1;
-        for (v = -yBound; v != yBound + adjustY; ++v) {   //-1, 0, 1
-          for (u = -xBound; u != xBound + adjustX; ++u) { //-1, 0, 1
-            if (x + u >= 0 && x + u < width && y + v >= 0 && y + v < height) {
-              R = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 2);
-              G = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 1);
-              B = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 0);
-            }
-            else {
-              R = 0;
-              G = 0;
-              B = 0;
-            }
-            sc_dt::sc_uint<25> rgb;
-            rgb.range(7, 0) = R;
-            rgb.range(15, 8) = G;
-            rgb.range(23, 16) = B;
-            rgb[24] = flag;
+  o_rst.write(false);
+  wait(5);
+  o_rst.write(true);
+  wait(1);
+  total_start_time = sc_time_stamp();
+  for (int y = 0; y < (int)height; ++y) {
+    for (int x = -bound; x < (int)width + bound; ++x) {
+      for (int v = -bound; v <= bound; ++v) {
+        sc_dt::sc_uint<25> rgb = get_pixel(x, y + v);
+        rgb[24] = (x == -bound && v == -bound) ? 1 : 0;
+        // the last pixel of column x completes the window of output x - 2
+        if (v == bound && x - bound >= 0) feed_times.push_back(sc_time_stamp());
 #ifndef NATIVE_SYSTEMC
-            o_rgb.put(rgb);
+        o_rgb.put(rgb);
 #else
-            o_rgb.write(rgb);
+        o_rgb.write(rgb);
+        wait();
 #endif
-          }
-        }
-      } else {
-        flag = 0;
-        for (v = -yBound; v != yBound + adjustY; ++v) {   //-1, 0, 1
-          for (u = xBound; u != xBound + adjustX; ++u) { //1
-            if (x + u >= 0 && x + u < width && y + v >= 0 && y + v < height) {
-              R = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 2);
-              G = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 1);
-              B = *(source_bitmap +
-                    bytes_per_pixel * (width * (y + v) + (x + u)) + 0);
-            }
-            else {
-              R = 0;
-              G = 0;
-              B = 0;
-            }
-            sc_dt::sc_uint<25> rgb;
-            rgb.range(7, 0) = R;
-            rgb.range(15, 8) = G;
-            rgb.range(23, 16) = B;
-            rgb[24] = flag;
-#ifndef NATIVE_SYSTEMC
-            o_rgb.put(rgb);
-#else
-            o_rgb.write(rgb);
-#endif
-          }
-        }
       }
     }
   }
 }
 
 void Testbench::fetch_result() {
-  unsigned int x, y; // for loop counter
-  sc_dt::sc_uint<24> total;
-  
-  unsigned long total_latency = 0;
-  int total_count;
-
-
+  sc_dt::sc_uint<25> total;
+  sc_time latency_sum = SC_ZERO_TIME;
 #ifndef NATIVE_SYSTEMC
-	i_result.reset();
+  i_result.reset();
 #endif
-	wait(5);
-	wait(1);
-  for (y = 0; y != height; ++y) {
-    for (x = 0; x != width; ++x) {
+  wait(5);
+  wait(1);
+  n_output = 0;
+  for (unsigned int y = 0; y != height; ++y) {
+    for (unsigned int x = 0; x != width; ++x) {
 #ifndef NATIVE_SYSTEMC
-			total = i_result.get();
-      latency_time = sc_time_stamp()-feed_time; 
-      total_latency += clock_cycle( latency_time ); 
+      total = i_result.get();
 #else
-			total = i_result.read();
+      total = i_result.read();
 #endif
-      //total_count += 1;
-			*(target_bitmap + bytes_per_pixel * (width * y + x) + 2) = total.range(7, 0);
-      *(target_bitmap + bytes_per_pixel * (width * y + x) + 1) = total.range(15, 8);
-      *(target_bitmap + bytes_per_pixel * (width * y + x) + 0) = total.range(23, 16);
+      latency_sum += sc_time_stamp() - feed_times[n_output];
+      ++n_output;
+      unsigned char *q = target_bitmap + bytes_per_pixel * (width * y + x);
+      q[2] = total.range(7, 0);
+      q[1] = total.range(15, 8);
+      q[0] = total.range(23, 16);
     }
   }
-  total_count = width * height;
-	total_run_time = sc_time_stamp() - total_start_time;
-  throughput = (double)total_count / total_run_time.to_seconds() / 100000000;
-  avg_latency = total_latency / total_count;
-  unsigned int average_latency = (total_latency / total_count) + 1;
-  esc_log_latency( "filter", average_latency, "average_latency" );
-  cout << "Testbench sink thread read 65536 values. Average latency " << average_latency << "." << endl;
-  
+  total_run_time = sc_time_stamp() - total_start_time;
+  total_cycles = clock_cycle(total_run_time);
+  throughput = (double)n_output / total_cycles;
+  avg_latency = (double)clock_cycle(latency_sum) / n_output;
+#ifndef NATIVE_SYSTEMC
+  esc_log_latency("filter", (unsigned int)avg_latency + 1, "average_latency");
+#endif
   sc_stop();
 }
-unsigned int Testbench::clock_cycle( sc_time time )
-{
-    sc_clock * clk_p = dynamic_cast < sc_clock * >( i_clk.get_interface() );
-    sc_time clock_period = clk_p->period(); // get period from the sc_clock object.
-    return ( unsigned int )( time / clock_period );
 
+unsigned int Testbench::clock_cycle(sc_time time) {
+  sc_clock *clk_p = dynamic_cast<sc_clock *>(i_clk.get_interface());
+  return (unsigned int)(time / clk_p->period());
 }

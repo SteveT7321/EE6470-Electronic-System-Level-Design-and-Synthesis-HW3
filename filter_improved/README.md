@@ -1,10 +1,6 @@
-# Sobel Edge Detector
+# filter_improved
 
-## SystemC Simulation
+見上層 README.md。
 
-- make run
-
-## Stratus
-
-- cd stratus
-- make sim_all
+- 原生 SystemC：`make run`、`make check`
+- Stratus：`cd stratus`，`make sim_B`、`make sim_V_<CONFIG>`

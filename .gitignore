@@ -1,0 +1,10 @@
+build/
+*_out.bmp
+out.bmp
+__pycache__/
+*.o
+*.d
+mmfilter
+stratus/bdw_work/
+stratus/Makefile.prj
+stratus/sim_*

@@ -1,7 +1,8 @@
-1. Before coding style refinement
-make sim_V_BASIC
-Total run time = 80609280 ns
+Results of the current design (fill in after running Stratus; see ../../README.md).
+Numbers of the previous design were removed: that design did not implement the
+median + mean filter correctly and its numbers are not comparable.
 
-2. After coding style refinement
-make sim_V_BASIC
-Total run time = 26869750 ns
+config        area    total run time    throughput    avg latency
+BASIC
+DPA
+FLAT_UNROLL
