@@ -8,3 +8,4 @@ mmfilter
 stratus/bdw_work/
 stratus/Makefile.prj
 stratus/sim_*
+bambu/out-*/
