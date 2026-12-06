@@ -10,6 +10,12 @@
 
 三個版本的演算法與 testbench 相同，差別在 `stratus/project.tcl` 的 HLS 設定。`filter_optimized/Filter.cpp` 另外多了 `HLS_PIPELINE_LOOP`，只在定義 `II` 時生效。
 
+## 結果圖
+
+原生 SystemC 三個版本（base／improved／optimized）的輸出完全相同，都與 `reference/mm_reference.py` 逐位元一致（2026-12-06 在 Ubuntu 20.04 重跑）；Bambu 合成的 C 版本對同一張圖也逐位元相同。左：輸入（有椒鹽雜訊）；右：輸出；下排是紅框放大。白點被 median 去掉，mean 讓畫面稍微平滑；邊緣一圈略暗是因為影像外補 0（題目定義，參考模型也一樣）。
+
+![lena](images/lena.png)
+
 ## 演算法與可合成的寫法
 
 演算法同 HW1、HW2：每個通道先做 3×3 median，再對 3×3 個 median 做加權平均（`[[1,1,1],[1,2,1],[1,1,1]]`／10），影像外補 0。
